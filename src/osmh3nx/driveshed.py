@@ -38,6 +38,20 @@ DEFAULT_SHARED_GRAPH_BUFFER_MILES: float = (
     * DEFAULT_SHARED_GRAPH_BUFFER_SPEED_MPH
     * DEFAULT_SEARCH_BUFFER_FACTOR
 )
+_REACHABLE_EDGE_COLUMNS: Tuple[str, ...] = (
+    "from_h3_cell",
+    "to_h3_cell",
+    "is_directed_graph",
+    "travel_time_sec",
+    "travel_time_minutes",
+    "observed_step_time_raw_sec",
+    "step_time_floored_sec",
+    "step_time_route_sec",
+    "step_time_postcalibrated_sec",
+    "centroid_dist_miles",
+    "floor_applied",
+    "geometry",
+)
 UPSAMPLE_META_COLUMNS: Tuple[str, ...] = (
     "pair_id",
     "count",
@@ -169,6 +183,9 @@ def build_driveshed_search_polygon(
 
 def _validate_weight_attr(h3_graph: nx.Graph, weight_attr: str) -> None:
     if h3_graph.number_of_edges() == 0:
+        if h3_graph.number_of_nodes() > 0:
+            # An isolated origin needs no edge weights.
+            return
         raise ValueError("h3_graph has no edges.")
     _, _, edge_data = next(iter(h3_graph.edges(data=True)))
     if weight_attr not in edge_data:
@@ -272,6 +289,10 @@ def _build_reachable_edges_gdf(
             }
         )
 
+    if not rows:
+        return gpd.GeoDataFrame(
+            columns=_REACHABLE_EDGE_COLUMNS, geometry="geometry", crs="EPSG:4326"
+        )
     return gpd.GeoDataFrame(rows, geometry="geometry", crs="EPSG:4326")
 
 

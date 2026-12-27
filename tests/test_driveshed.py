@@ -80,6 +80,60 @@ def test_build_h3_driveshed_from_prebuilt_graph(
     assert result.reachable_edges_gdf["travel_time_sec"].tolist() == [120.0]
 
 
+@pytest.mark.parametrize("edge_seconds", [None, 120.0], ids=["isolated", "over-cutoff"])
+def test_build_h3_driveshed_with_only_origin_reachable(
+    sample_h3_cells: dict[str, str], edge_seconds: float | None
+) -> None:
+    origin_cell = sample_h3_cells["origin_cell"]
+    lat, lng = h3.cell_to_latlng(origin_cell)
+    graph = nx.Graph()
+    graph.add_node(origin_cell)
+    if edge_seconds is not None:
+        graph.add_edge(
+            origin_cell,
+            sample_h3_cells["neighbor_cell"],
+            travel_time_route=edge_seconds,
+        )
+
+    result = dshed.build_h3_driveshed_from_point(
+        Point(lng, lat), h3_graph=graph, h3_res=10, max_travel_minutes=1.0, snap_max_k=0
+    )
+
+    assert result.distances_seconds == {origin_cell: 0.0}
+    assert result.paths == {origin_cell: [origin_cell]}
+    cells = result.reachable_cells_gdf
+    assert cells["h3_cell"].tolist() == [origin_cell]
+    assert cells["travel_time_sec"].tolist() == [0.0]
+    assert result.driveshed_gdf["n_cells"].tolist() == [1]
+    assert result.driveshed_gdf.geometry.iloc[0].equals(cells.geometry.iloc[0])
+
+    edges = result.reachable_edges_gdf
+    assert edges.empty
+    assert edges.geometry.name == "geometry"
+    assert edges.crs.to_epsg() == 4326
+    assert list(edges.columns) == [
+        "from_h3_cell",
+        "to_h3_cell",
+        "is_directed_graph",
+        "travel_time_sec",
+        "travel_time_minutes",
+        "observed_step_time_raw_sec",
+        "step_time_floored_sec",
+        "step_time_route_sec",
+        "step_time_postcalibrated_sec",
+        "centroid_dist_miles",
+        "floor_applied",
+        "geometry",
+    ]
+
+
+def test_build_h3_driveshed_rejects_empty_graph() -> None:
+    with pytest.raises(ValueError, match="h3_graph has no edges"):
+        dshed.build_h3_driveshed_from_point(
+            Point(-79.94143, 37.27097), h3_graph=nx.Graph()
+        )
+
+
 def test_build_h3_driveshed_from_prebuilt_graph_rejects_missing_weight(
     sample_h3_cells: dict[str, str],
 ) -> None:
